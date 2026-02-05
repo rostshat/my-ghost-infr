@@ -1,31 +1,55 @@
 version: '3.8'
 
 services:
+  db:
+    container_name: ghost-db
+    image: mysql:8.0-oracle # Oracle-версия чуть стабильнее по памяти
+    restart: always
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=ghost_db
+      - MYSQL_USER=ghost_user
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+    volumes:
+      - ./db_data:/var/lib/mysql
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   ghost-app:
     container_name: ghost-app
-    image: ghost:latest
+    image: ghost:5-alpine # ALPINE версия — весит копейки!
     restart: always
+    expose:
+      - "2368"
     depends_on:
       - db
-    ports:
-      - "2368:2368"
     environment:
-      # Все переменные СТРОГО под environment с отступом в 2 пробела
-      url: ${GHOST_URL}
-      database__client: mysql
-      database__connection__host: db
-      database__connection__user: root
-      database__connection__password: ${MYSQL_ROOT_PASSWORD}
-      database__connection__database: ghost_db
+      - url=${GHOST_URL}
+      - database__client=mysql
+      - database__connection__host=db
+      - database__connection__user=root
+      - database__connection__password=${MYSQL_ROOT_PASSWORD}
+      - database__connection__database=ghost_db
     volumes:
       - ./content:/var/lib/ghost/content
-
-  db:
-    container_name: ghost_db
-    image: mysql:8.0
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+  nginx-proxy:
+    image: 'jc21/nginx-proxy-manager:latest'
+    container_name: nginx-proxy
     restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ghost_db
+    ports:
+      - '80:80'   # Стандартный HTTP
+      - '443:443' # Стандартный HTTPS
+      - '81:81'   # Админка прокси (потом закроем)
     volumes:
-      - ./db-data:/var/lib/mysql
+      # ЛЕВАЯ ЧАСТЬ: папка на твоем сервере (можешь менять)
+      # ПРАВАЯ ЧАСТЬ: путь ВНУТРИ контейнера (НЕЛЬЗЯ МЕНЯТЬ)
+      - ./npm_data:/data
+      - ./npm_letsencrypt:/etc/letsencrypt
